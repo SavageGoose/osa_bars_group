@@ -1,5 +1,7 @@
 #!/bin/bash
 
+# bash -c 'curl -s https://raw.githubusercontent.com/SavageGoose/osa_bars_group/refs/heads/main/sync-time.sh | sudo bash'
+
 # Скрипт автоматической синхронизации времени
 echo "=== Настройка синхронизации времени ==="
 
@@ -18,7 +20,7 @@ case $OS in
     ubuntu|debian)
         apt update
         apt install -y chrony
-        SERVICE="chronyd"
+        SERVICE="chrony"  # Исправлено: на Ubuntu служба называется chrony, а не chronyd
         ;;
     centos|rhel|fedora|rocky|almalinux)
         yum install -y chrony
@@ -33,6 +35,10 @@ case $OS in
         exit 1
         ;;
 esac
+
+# Останавливаем службу, если она уже запущена
+echo "Останавливаем службу для настройки..."
+systemctl stop $SERVICE 2>/dev/null
 
 # Настройка Chrony
 echo "Настройка Chrony..."
@@ -51,16 +57,25 @@ EOF
 
 # Включение и запуск службы
 echo "Запуск службы синхронизации времени..."
+systemctl daemon-reload
 systemctl enable $SERVICE
 systemctl restart $SERVICE
 
+# Даем службе время запуститься
+sleep 2
+
 # Принудительная синхронизация
 echo "Принудительная синхронизация времени..."
-chronyd -q
+systemctl stop $SERVICE
+chronyd -q 2>/dev/null || chrony -q 2>/dev/null
+systemctl start $SERVICE
 
 # Включение автоматической синхронизации через systemd
 echo "Включение автоматической синхронизации..."
 timedatectl set-ntp true
+
+# Ждем синхронизации
+sleep 3
 
 # Проверка статуса
 echo "=== Проверка статуса ==="
@@ -69,10 +84,10 @@ echo "Статус синхронизации:"
 timedatectl status
 
 echo "Источники времени:"
-chronyc sources
+chronyc sources 2>/dev/null || echo "chronyc не доступен"
 
 echo "Точность синхронизации:"
-chronyc tracking
+chronyc tracking 2>/dev/null || echo "chronyc tracking не доступен"
 
 echo "=== Синхронизация времени завершена ==="
 echo "Время успешно синхронизировано и настроено для автоматического обновления"
